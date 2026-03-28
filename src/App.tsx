@@ -690,6 +690,413 @@ function TabTaoDe({ data, countQuestions, onPrev, monHoc = 'Toán' }: any) {
   const [exam, setExam] = useState<any[]>([]);
   const mathRef = useMathRender([exam]);
 
+  // Hàm sinh đề dựa trên dữ liệu từ Ma trận đặc tả
+  const handleGenerateExam = () => {
+    const finalExam: any[] = [];
+    let globalStt = 1; // Số thứ tự câu hỏi xuyên suốt
+
+    // Tách thành 3 danh sách tạm thời cho 3 phần theo chuẩn 2026
+    const part1_NLC: any[] = [];
+    const part2_DS: any[] = [];
+    const part3_TLN: any[] = [];
+
+    // Duyệt qua toàn bộ dữ liệu người dùng đã nhập
+    data.forEach((chuong: any) => {
+      chuong.noiDungs.forEach((nd: any) => {
+        // --- PHẦN I: TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN (NLC) ---
+        nd.mucDos.forEach((md: any, mIdx: number) => {
+          const numQ = countQuestions(md.qs.nlc);
+          const mucDoTen = LEVELS[mIdx].name;
+          for (let i = 0; i < numQ; i++) {
+            const q = pickNLCQuestion(nd.tenNoiDung, mucDoTen);
+            part1_NLC.push({
+              ...q,
+              phan: 'I',
+              chuong: chuong.tenChuong,
+              bai: nd.tenNoiDung,
+              mucDo: mucDoTen,
+              yeuCau: md.yeuCau,
+              stt: globalStt++
+            });
+          }
+        });
+
+        // --- PHẦN II: TRẮC NGHIỆM ĐÚNG/SAI (DS) ---
+        const numDS = countQuestions(nd.mucDos[0].qs.ds);
+        for (let i = 0; i < numDS; i++) {
+          const qDS = pickDSQuestion(nd.tenNoiDung);
+          part2_DS.push({
+            ...qDS,
+            phan: 'II',
+            chuong: chuong.tenChuong,
+            bai: nd.tenNoiDung,
+            yeuCau: nd.mucDos[0].yeuCau,
+            stt: globalStt++
+          });
+        }
+
+        // --- PHẦN III: TRẢ LỜI NGẮN (TLN) ---
+        nd.mucDos.forEach((md: any, mIdx: number) => {
+          const numTLN = countQuestions(md.qs.tln);
+          const mucDoTen = LEVELS[mIdx].name;
+          for (let i = 0; i < numTLN; i++) {
+            const qTLN = pickTLNQuestion(nd.tenNoiDung, mucDoTen);
+            part3_TLN.push({
+              ...qTLN,
+              phan: 'III',
+              chuong: chuong.tenChuong,
+              bai: nd.tenNoiDung,
+              mucDo: mucDoTen,
+              yeuCau: md.yeuCau,
+              stt: globalStt++
+            });
+          }
+        });
+      });
+    });
+
+    // Gộp các phần lại và cập nhật state
+    setExam([...part1_NLC, ...part2_DS, ...part3_TLN]);
+  };
+
+  return (
+    <div className="space-y-6" ref={mathRef as any}>
+      {/* Header điều khiển */}
+      <div className="bg-white p-8 rounded-3xl border border-slate-200 flex justify-between items-center shadow-lg">
+        <div>
+          <h2 className="text-xl font-black flex items-center gap-2">
+            <Sparkles className="text-indigo-600" />
+            Sinh đề từ Ma trận đặc tả
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            Câu hỏi được chọn lọc chính xác theo: {data.reduce((acc, c) => acc + c.noiDungs.length, 0)} đơn vị kiến thức đã thiết lập.
+          </p>
+        </div>
+        <div className="flex gap-3">
+          <button
+            onClick={() => exportExamWord(exam, monHoc)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-blue-700 transition-all shadow-lg"
+          >
+            <Download className="w-4 h-4" /> Xuất Word
+          </button>
+          <button
+            onClick={handleGenerateExam}
+            className="bg-indigo-600 text-white px-8 py-3 rounded-xl font-black hover:bg-indigo-700 transition-all flex items-center gap-2 shadow-xl"
+          >
+            <RefreshCw className="w-5 h-5" /> TẠO ĐỀ THEO ĐẶC TẢ
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {exam.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="exam-paper rounded-3xl p-16 max-w-[900px] mx-auto relative bg-white shadow-2xl"
+          >
+            <ExamContent exam={exam} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex justify-between mt-6">
+        <button onClick={onPrev} className="flex items-center gap-2 px-6 py-2.5 border border-slate-200 rounded-2xl font-bold text-sm text-slate-600">
+          ← Quay lại Đặc tả
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ExamContent({ exam }: { exam: any[] }) {
+  const p1 = exam.filter(q => q.phan === 'I');
+  const p2 = exam.filter(q => q.phan === 'II');
+  const p3 = exam.filter(q => q.phan === 'III');
+
+  return (
+    <div className="relative z-10">
+      {p1.length > 0 && (
+        <section className="mb-10">
+          <h4 className="font-bold mb-4 flex items-center gap-2 text-base">
+            <span className="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs">PHẦN I</span>
+            Câu trắc nghiệm nhiều phương án lựa chọn.
+          </h4>
+          {p1.map(q => (
+            <div key={q.id} className="mb-6 group">
+              <p className="text-sm leading-relaxed mb-2">
+                <strong>Câu {q.stt}.</strong> {q.noiDung}
+                <span className="ml-2 text-[10px] text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  [{q.bai} - {q.mucDo}]
+                </span>
+              </p>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {['A', 'B', 'C', 'D'].map(opt => (
+                  <div key={opt} className="text-sm border border-slate-100 p-2 rounded-lg italic text-slate-500">
+                    <strong>{opt}.</strong> ...
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {p2.length > 0 && (
+        <section className="mb-10">
+          <h4 className="font-bold mb-4 flex items-center gap-2 text-base">
+            <span className="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs">PHẦN II</span>
+            Câu trắc nghiệm đúng sai.
+          </h4>
+          {p2.map(q => (
+            <div key={q.id} className="mb-8 p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
+              <p className="text-sm font-bold mb-3">Câu {q.stt}. {q.context}</p>
+              {q.image && <img src={q.image} className="max-w-xs mx-auto my-4 rounded shadow-sm" />}
+              <div className="space-y-2">
+                {q.statements?.map((s: any, i: number) => (
+                  <div key={i} className="flex justify-between items-center text-sm bg-white p-2 rounded-lg border border-slate-100">
+                    <span>{['a', 'b', 'c', 'd'][i]}) {s.text}</span>
+                    <div className="flex gap-4 text-[10px] font-bold text-slate-300">
+                      <span className="border px-2 py-0.5 rounded">Đúng</span>
+                      <span className="border px-2 py-0.5 rounded">Sai</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {p3.length > 0 && (
+        <section>
+          <h4 className="font-bold mb-4 flex items-center gap-2 text-base">
+            <span className="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs">PHẦN III</span>
+            Câu trắc nghiệm trả lời ngắn.
+          </h4>
+          <div className="grid grid-cols-1 gap-6">
+            {p3.map(q => (
+              <div key={q.id} className="question-card">
+                <p className="text-sm">
+                  <strong>Câu {q.stt}.</strong> {q.noiDung}
+                  <span className="text-[9px] text-slate-400 ml-2">({q.mucDo})</span>
+                </p>
+                <div className="mt-2 h-8 w-32 border-b-2 border-dashed border-slate-300 flex items-end pb-1 text-xs text-slate-300">
+                  Đáp số: ................
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+    // Tách thành 3 danh sách tạm thời cho 3 phần theo chuẩn 2026
+    const part1_NLC: any[] = [];
+    const part2_DS: any[] = [];
+    const part3_TLN: any[] = [];
+
+    // Duyệt qua toàn bộ dữ liệu người dùng đã nhập
+    data.forEach((chuong: any) => {
+      chuong.noiDungs.forEach((nd: any) => {
+        // --- PHẦN I: TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN (NLC) ---
+        nd.mucDos.forEach((md: any, mIdx: number) => {
+          const numQ = countQuestions(md.qs.nlc);
+          const mucDoTen = LEVELS[mIdx].name;
+          for (let i = 0; i < numQ; i++) {
+            const q = pickNLCQuestion(nd.tenNoiDung, mucDoTen);
+            part1_NLC.push({
+              ...q,
+              phan: 'I',
+              chuong: chuong.tenChuong,
+              bai: nd.tenNoiDung,
+              mucDo: mucDoTen,
+              yeuCau: md.yeuCau,
+              stt: globalStt++
+            });
+          }
+        });
+
+        // --- PHẦN II: TRẮC NGHIỆM ĐÚNG/SAI (DS) ---
+        const numDS = countQuestions(nd.mucDos[0].qs.ds);
+        for (let i = 0; i < numDS; i++) {
+          const qDS = pickDSQuestion(nd.tenNoiDung);
+          part2_DS.push({
+            ...qDS,
+            phan: 'II',
+            chuong: chuong.tenChuong,
+            bai: nd.tenNoiDung,
+            yeuCau: nd.mucDos[0].yeuCau,
+            stt: globalStt++
+          });
+        }
+
+        // --- PHẦN III: TRẢ LỜI NGẮN (TLN) ---
+        nd.mucDos.forEach((md: any, mIdx: number) => {
+          const numTLN = countQuestions(md.qs.tln);
+          const mucDoTen = LEVELS[mIdx].name;
+          for (let i = 0; i < numTLN; i++) {
+            const qTLN = pickTLNQuestion(nd.tenNoiDung, mucDoTen);
+            part3_TLN.push({
+              ...qTLN,
+              phan: 'III',
+              chuong: chuong.tenChuong,
+              bai: nd.tenNoiDung,
+              mucDo: mucDoTen,
+              yeuCau: md.yeuCau,
+              stt: globalStt++
+            });
+          }
+        });
+      });
+    });
+
+    // Gộp các phần lại và cập nhật state
+    setExam([...part1_NLC, ...part2_DS, ...part3_TLN]);
+  };
+
+  return (
+    <div className="space-y-6" ref={mathRef as any}>
+      {/* Header điều khiển */}
+      <div className="bg-white p-8 rounded-3xl border border-slate-200 flex justify-between items-center shadow-lg">
+        <div>
+          <h2 className="text-xl font-black flex items-center gap-2">
+            <Sparkles className="text-indigo-600" />
+            Sinh đề từ Ma trận đặc tả
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            Câu hỏi được chọn lọc chính xác theo: {data.reduce((acc, c) => acc + c.noiDungs.length, 0)} đơn vị kiến thức đã thiết lập.
+          </p>
+        </div>
+        <div className="flex gap-3">
+          <button
+            onClick={() => exportExamWord(exam, monHoc)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-blue-700 transition-all shadow-lg"
+          >
+            <Download className="w-4 h-4" /> Xuất Word
+          </button>
+          <button
+            onClick={handleGenerateExam}
+            className="bg-indigo-600 text-white px-8 py-3 rounded-xl font-black hover:bg-indigo-700 transition-all flex items-center gap-2 shadow-xl"
+          >
+            <RefreshCw className="w-5 h-5" /> TẠO ĐỀ THEO ĐẶC TẢ
+          </button>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {exam.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="exam-paper rounded-3xl p-16 max-w-[900px] mx-auto relative bg-white shadow-2xl"
+          >
+            <ExamContent exam={exam} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex justify-between mt-6">
+        <button onClick={onPrev} className="flex items-center gap-2 px-6 py-2.5 border border-slate-200 rounded-2xl font-bold text-sm text-slate-600">
+          ← Quay lại Đặc tả
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ExamContent({ exam }: { exam: any[] }) {
+  const p1 = exam.filter(q => q.phan === 'I');
+  const p2 = exam.filter(q => q.phan === 'II');
+  const p3 = exam.filter(q => q.phan === 'III');
+
+  return (
+    <div className="relative z-10">
+      {p1.length > 0 && (
+        <section className="mb-10">
+          <h4 className="font-bold mb-4 flex items-center gap-2 text-base">
+            <span className="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs">PHẦN I</span>
+            Câu trắc nghiệm nhiều phương án lựa chọn.
+          </h4>
+          {p1.map(q => (
+            <div key={q.id} className="mb-6 group">
+              <p className="text-sm leading-relaxed mb-2">
+                <strong>Câu {q.stt}.</strong> {q.noiDung}
+                <span className="ml-2 text-[10px] text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                  [{q.bai} - {q.mucDo}]
+                </span>
+              </p>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {['A', 'B', 'C', 'D'].map(opt => (
+                  <div key={opt} className="text-sm border border-slate-100 p-2 rounded-lg italic text-slate-500">
+                    <strong>{opt}.</strong> ...
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {p2.length > 0 && (
+        <section className="mb-10">
+          <h4 className="font-bold mb-4 flex items-center gap-2 text-base">
+            <span className="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs">PHẦN II</span>
+            Câu trắc nghiệm đúng sai.
+          </h4>
+          {p2.map(q => (
+            <div key={q.id} className="mb-8 p-4 bg-slate-50/50 rounded-2xl border border-slate-100">
+              <p className="text-sm font-bold mb-3">Câu {q.stt}. {q.context}</p>
+              {q.image && <img src={q.image} className="max-w-xs mx-auto my-4 rounded shadow-sm" />}
+              <div className="space-y-2">
+                {q.statements?.map((s: any, i: number) => (
+                  <div key={i} className="flex justify-between items-center text-sm bg-white p-2 rounded-lg border border-slate-100">
+                    <span>{['a', 'b', 'c', 'd'][i]}) {s.text}</span>
+                    <div className="flex gap-4 text-[10px] font-bold text-slate-300">
+                      <span className="border px-2 py-0.5 rounded">Đúng</span>
+                      <span className="border px-2 py-0.5 rounded">Sai</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {p3.length > 0 && (
+        <section>
+          <h4 className="font-bold mb-4 flex items-center gap-2 text-base">
+            <span className="bg-slate-900 text-white px-3 py-1 rounded-lg text-xs">PHẦN III</span>
+            Câu trắc nghiệm trả lời ngắn.
+          </h4>
+          <div className="grid grid-cols-1 gap-6">
+            {p3.map(q => (
+              <div key={q.id} className="question-card">
+                <p className="text-sm">
+                  <strong>Câu {q.stt}.</strong> {q.noiDung}
+                  <span className="text-[9px] text-slate-400 ml-2">({q.mucDo})</span>
+                </p>
+                <div className="mt-2 h-8 w-32 border-b-2 border-dashed border-slate-300 flex items-end pb-1 text-xs text-slate-300">
+                  Đáp số: ................
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+  const [exam, setExam] = useState<any[]>([]);
+  const mathRef = useMathRender([exam]);
+
   // Hàm bổ trợ lấy câu hỏi từ ngân hàng theo loại
   const pickNLC = (noiDung: string, mucDo: string) => pickNLCQuestion(noiDung, mucDo);
   const pickDS = (noiDung: string): DSQuestion => pickDSQuestion(noiDung);
